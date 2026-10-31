@@ -1,0 +1,17 @@
+/.env
+/.idea/
+/log/*
+!/log/.gitignore
+!/log/.htaccess
+/session/*
+!/session/.gitignore
+!/session/.htaccess
+/data/*
+!/data/.gitignore
+!/data/.htaccess
+/uploads/*
+!/uploads/.gitignore
+!/uploads/.htaccess
+/vendor/
+.phpunit.result.cache
+*.log

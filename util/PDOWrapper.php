@@ -1,131 +1,153 @@
 <?php
 
+declare(strict_types=1);
 
 /**
- * Class PDOWrapper
+ * PDO の薄いラッパー。
  *
- * PDOオブジェクトのラッパークラス
- *
+ * - ERRMODE_EXCEPTION
+ * - ネイティブプリペアドステートメント
+ * - テーブル名・カラム名はホワイトリスト形式で検証
  */
-class PDOWrapper
+final class PDOWrapper
 {
+    private readonly PDO $pdo;
 
     /**
-     * @var PDO
+     * @param array<int,mixed>|null $options
      */
-    private $pdo;
-
-    /**
-     * PDOWrapper constructor.
-     * @param $dsn : DNS名。PDOオブジェクトの第一引数となる
-     * @param $user : DBのユーザー名。PDOオブジェクトの第二引数となる
-     * @param $password：DBのパスワード。PDOオブジェクトの第三引数となる
-     * @param null $options: PDOオブジェクトの第四引数となるオプション。未入力ならデフォルトで設定される
-     */
-    function __construct($dsn, $user, $password, $options=null)
+    public function __construct(string $dsn, ?string $user = null, ?string $password = null, ?array $options = null)
     {
-        if(empty($options)){
-            $options = array(
-                // SQL実行失敗時にはエラーコードのみ設定
-                \PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT,
-                // デフォルトフェッチモードを連想配列形式に設定
-                \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
-                // バッファードクエリを使う(一度に結果セットをすべて取得し、サーバー負荷を軽減)
-                // SELECTで得た結果に対してもrowCountメソッドを使えるようにする
-                \PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => true,
-            );
+        $defaultOptions = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_STRINGIFY_FETCHES => false,
+        ];
+        if (class_exists(\Pdo\Mysql::class)) {
+            // PHP 8.5 以降は Pdo\Mysql の定数を使う（PDO::MYSQL_* は非推奨）
+            $defaultOptions[\Pdo\Mysql::ATTR_USE_BUFFERED_QUERY] = true;
+        } elseif (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+            $defaultOptions[(int) constant('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')] = true;
         }
-        $this->pdo = new \PDO($dsn, $user, $password, $options);
 
+        $this->pdo = new PDO($dsn, $user, $password, $options ?? $defaultOptions);
+    }
+
+    public function pdo(): PDO
+    {
+        return $this->pdo;
     }
 
     /**
-     * クエリを実行し、PDOStatement オブジェクトを返す
-     * @param $sql  : 実行するSQL
-     * @param array $data : data配列
-     * @return PDOStatement
-     * @throws Exception
+     * @param array<string|int,mixed> $params
      */
-    function queryPost($sql, $data=[]){
-        //クエリー作成
+    public function query(string $sql, array $params = []): PDOStatement
+    {
         $stmt = $this->pdo->prepare($sql);
-        //プレースホルダに値をセットし、SQL文を実行
-        if(!$stmt->execute($data)){
-            throw new Exception(
-                ' クエリに失敗しました：<br>'.$stmt->errorCode().print_r($stmt->errorInfo(),true).
-                ' 失敗したSQL：'.print_r($stmt,true).
-                ' data：'.print_r($data,true)
-            );
-        }
+        $stmt->execute($params);
         return $stmt;
     }
 
     /**
-     * クエリを実行し、fetchALlを実行し、結果を返す
-     * @param $sql
-     * @param array $data
-     * @return array|null
+     * @param array<string|int,mixed> $params
+     * @return array<string,mixed>|null
      */
-    function fetchAll($sql, $data=[]){
-        $stmt = $this->queryPost($sql,$data);
-        if(!$stmt){ return null;}
-        $result = $stmt->fetchAll();
-        return $result;
-    }
-    /**
-     * 引数にテーブル名、['列名'=>値,...] 形式の連想配列を入れてINSERT クエリを実行する
-     * @param string $tableName
-     * @param array $valueAry
-     */
-
-    function insert($tableName, $valueAry){
-        $rowName = implode(',',array_keys($valueAry));
-        $pps = ':'.implode(',:',array_keys($valueAry));; //prepared-statements
-
-        $sql = 'INSERT INTO '.$tableName.'('.$rowName.') VALUES('.$pps.')';
-        $data = array_combine(explode(',',$pps),array_values($valueAry));
-        $this->queryPost($sql,$data);
-        return $this->pdo->lastInsertId();
+    public function fetch(string $sql, array $params = []): ?array
+    {
+        $result = $this->query($sql, $params)->fetch(PDO::FETCH_ASSOC);
+        return $result === false ? null : $result;
     }
 
     /**
-     * 引数にテーブル名、['列名'=>値,...] 形式の連想配列を入れてUPDATEクエリを実行する
-     * @param $tableName
-     * @param $valueAry
-     * @param $id
-     * @return string
+     * @param array<string|int,mixed> $params
+     * @return list<array<string,mixed>>
      */
-    function update($tableName, $valueAry, $id){
-        $rowName = implode(',',array_keys($valueAry));
-        $pps = ':'.implode(',:',array_keys($valueAry));; //prepared-statements
-        $setStr = '';
-        foreach ($valueAry as $key => $item) {
-            $setStr .= $key.' = :'.$key.',';
+    public function fetchAll(string $sql, array $params = []): array
+    {
+        /** @var list<array<string,mixed>> $rows */
+        $rows = $this->query($sql, $params)->fetchAll(PDO::FETCH_ASSOC);
+        return $rows;
+    }
+
+    public function fetchColumn(string $sql, array $params = []): mixed
+    {
+        return $this->query($sql, $params)->fetchColumn();
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     */
+    public function insert(string $table, array $data): int
+    {
+        if ($data === []) {
+            throw new InvalidArgumentException('INSERT するデータが空です。');
         }
-        $setStr = substr($setStr,0,-1);
+        $this->assertIdentifier($table);
 
-        $sql = 'UPDATE '.$tableName.' SET '.$setStr.' WHERE id =:id';
-        $data = array_combine(explode(',',$pps),array_values($valueAry))+[':id'=>$id];
-        $this->queryPost($sql,$data);
-        return $this->pdo->lastInsertId();
+        $columns = [];
+        $placeholders = [];
+        $params = [];
+        foreach ($data as $column => $value) {
+            $column = (string) $column;
+            $this->assertIdentifier($column);
+            $columns[] = $this->quoteIdentifier($column);
+            $placeholders[] = ':' . $column;
+            $params[':' . $column] = $value;
+        }
+
+        $sql = 'INSERT INTO ' . $this->quoteIdentifier($table)
+            . ' (' . implode(', ', $columns) . ') VALUES (' . implode(', ', $placeholders) . ')';
+        $this->query($sql, $params);
+
+        return (int) $this->pdo->lastInsertId();
     }
 
     /**
-     * 引数の　テーブル名、列名、に 文字列が存在するか調べる
-     * @param string $tableName
-     * @param string $rowname
-     * @param string $str
-     * @param string $appendSql
+     * @param array<string,mixed> $data
      */
+    public function update(string $table, array $data, int $id): int
+    {
+        if ($data === []) {
+            throw new InvalidArgumentException('UPDATE するデータが空です。');
+        }
+        $this->assertIdentifier($table);
 
-    //これ使うくらいならSQL書いてqueryPost使うべきなので使わない
+        $set = [];
+        $params = [];
+        foreach ($data as $column => $value) {
+            $column = (string) $column;
+            $this->assertIdentifier($column);
+            $set[] = $this->quoteIdentifier($column) . ' = :' . $column;
+            $params[':' . $column] = $value;
+        }
+        $params[':id'] = $id;
 
-//    function exist($tableName, $rowName='*', $str='', $appendSql=''){
-//        $sql = 'SELECT count(*) FROM '.$tableName. ' WHERE '.$rowName .'=:'.$rowName.$appendSql;
-//        $data = [$tableName => $str];
-//        $stmt = $this->queryPost($sql,$data);
-//        $result = $stmt->fetch(PDO::FETCH_ASSOC);
-//        return array_shift($result) != 0;
-//    }
+        $sql = 'UPDATE ' . $this->quoteIdentifier($table)
+            . ' SET ' . implode(', ', $set)
+            . ' WHERE id = :id';
+        return $this->query($sql, $params)->rowCount();
+    }
 
+    /**
+     * SQL に埋め込む LIMIT / OFFSET を安全な整数に変換する。
+     */
+    public static function limitOffset(int $limit, int $offset, int $maxLimit = 50): string
+    {
+        $limit = max(1, min($maxLimit, $limit));
+        $offset = max(0, $offset);
+        return sprintf('LIMIT %d OFFSET %d', $limit, $offset);
+    }
+
+    private function quoteIdentifier(string $identifier): string
+    {
+        return '`' . $identifier . '`';
+    }
+
+    private function assertIdentifier(string $identifier): void
+    {
+        if (preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $identifier) !== 1) {
+            throw new InvalidArgumentException('不正な識別子です: ' . $identifier);
+        }
+    }
 }

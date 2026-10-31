@@ -1,0 +1,344 @@
+/************************************************************/
+/*  2026 refresh: レイアウト・SNSアクション・通知            */
+/************************************************************/
+
+/* リツイートのバナーをツイート本体の上に置くため、flex を内側に移す */
+.tweetBox {
+    display: block;
+}
+
+.tweetMain {
+    display: flex;
+}
+
+.reverse .tweetMain {
+    flex-direction: row-reverse;
+}
+
+.tweetContent {
+    flex: 1;
+}
+
+.tweetText {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.retweetBanner {
+    margin: 0 0 .35em 70px;
+    color: #669999;
+    font-size: 12px;
+}
+
+.reverse .retweetBanner {
+    margin-left: 0;
+    margin-right: 70px;
+    text-align: right;
+}
+
+.retweetBanner .fas {
+    margin-right: .25em;
+}
+
+/* ボタン化したアクション */
+.tweetAction {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin-left: 1em;
+    color: #999999;
+    font: inherit;
+    cursor: pointer;
+}
+
+.tweetAction .count {
+    margin-left: .15em;
+    font-size: 12px;
+}
+
+.tweetAction.active,
+.tweetAction.active .fas {
+    color: #14DC98;
+}
+
+.tweetAction:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.subTweetAction-bt {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: #14DC98;
+    font: inherit;
+    text-align: left;
+    padding: .25em .5em;
+}
+
+.replyTo {
+    margin: 0 0 .5em;
+    font-size: 12px;
+    color: #669999;
+}
+
+/* 投稿欄 */
+.tweetInputFooter {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1em;
+    margin-top: .5em;
+}
+
+.tweetLength {
+    color: #999999;
+    font-size: 12px;
+}
+
+.tweetLength.over {
+    color: #d9534f;
+    font-weight: bold;
+}
+
+.btnPostTweet {
+    float: none;
+    margin: 0;
+    border: 0;
+    cursor: pointer;
+}
+
+/* タイムラインのタブ */
+.timelineTabs {
+    display: flex;
+    gap: .5em;
+    margin-bottom: 1em;
+    border-bottom: 1px solid #DFDFDF;
+}
+
+.timelineTab {
+    display: block;
+    padding: .5em 1em;
+    color: #669999;
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+}
+
+.timelineTab.active {
+    color: #14DC98;
+    border-bottom-color: #14DC98;
+    font-weight: bold;
+}
+
+/* フラッシュ / トースト */
+.flashWrap {
+    margin-top: 1em;
+}
+
+.flash {
+    padding: .75em 1em;
+    border-radius: 8px;
+    margin-bottom: .5em;
+}
+
+.flash-success {
+    background: #E6FFF0;
+    color: #0b7a54;
+    border: 1px solid #14DC98;
+}
+
+.flash-error {
+    background: #FFF0F0;
+    color: #a33;
+    border: 1px solid #e99;
+}
+
+.toastContainer {
+    position: fixed;
+    right: 1em;
+    bottom: 1em;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: .5em;
+    max-width: min(360px, calc(100vw - 2em));
+}
+
+.toast {
+    padding: .75em 1em;
+    border-radius: 8px;
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .2);
+    word-break: break-word;
+}
+
+.toast-success {
+    background: #14a878;
+}
+
+.toast-error {
+    background: #c0504d;
+}
+
+/* インラインフォーム / リンク風ボタン */
+.inlineForm {
+    display: inline;
+    margin: 0;
+}
+
+.linkButton {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+header .linkButton {
+    color: #FFFFFF;
+}
+
+.guestList .linkButton,
+.forgot-password a,
+.authLink a,
+.profileSettingsLink a {
+    color: #14DC98;
+}
+
+/* プロフィール */
+.userStatsWrap .statsBlock {
+    width: 33.3333%;
+    text-align: center;
+}
+
+.userBox .js-follow {
+    margin-top: 1em;
+}
+
+.profileSettingsLink {
+    text-align: center;
+    margin: .5em 0;
+}
+
+/* 設定・パスワード */
+.settingsWrap,
+.formWrap {
+    padding-top: 1.5em;
+    padding-bottom: 1.5em;
+}
+
+.settingsWrap {
+    width: 560px;
+    max-width: 90%;
+    text-align: left;
+}
+
+.accountSummary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: .25em 1em;
+    margin-bottom: 1.5em;
+}
+
+.accountSummary dt {
+    color: #669999;
+    font-weight: bold;
+}
+
+.accountSummary dd {
+    margin: 0;
+}
+
+.passwordHint,
+.debugHint {
+    color: #777777;
+    font-size: 12px;
+}
+
+.authLink {
+    text-align: center;
+    margin-top: 1em;
+}
+
+.replyForm .btn-rr {
+    margin-top: .5em;
+}
+
+/* ツイート詳細 */
+.tweetDetailWrap {
+    padding-top: 1.5em;
+    padding-bottom: 1.5em;
+}
+
+.mainTweetSection,
+.parentTweetSection,
+.replySection,
+.repliesSection {
+    margin-bottom: 2em;
+}
+
+.emptyTweets {
+    color: #777777;
+    text-align: center;
+    padding: 1em 0;
+}
+
+/* デバッグ */
+.debugArea {
+    border: 2px dashed #ffb347;
+    padding: 1em;
+    margin-top: 2em;
+    font-size: 12px;
+}
+
+.debugFlex {
+    display: flex;
+    gap: 2em;
+    flex-wrap: wrap;
+}
+
+.debugColumn {
+    min-width: 260px;
+    max-width: 48%;
+}
+
+.debugDump {
+    max-height: 240px;
+    overflow: auto;
+    background: #f7f7f7;
+    padding: .5em;
+    white-space: pre-wrap;
+}
+
+@media (max-width: 700px) {
+    .retweetBanner,
+    .reverse .retweetBanner {
+        margin-left: 0;
+        margin-right: 0;
+        text-align: left;
+    }
+
+    .debugColumn {
+        max-width: 100%;
+    }
+}
+
+@media screen and (max-width: 600px) {
+    header ul.nav .inlineForm {
+        display: block;
+    }
+
+    header ul.nav .linkButton {
+        display: block;
+        width: 100%;
+        padding: 0.35em 0.75em;
+        color: #14DC98;
+        text-align: center;
+        font-size: 14px;
+    }
+}

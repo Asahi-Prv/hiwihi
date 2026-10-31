@@ -1,36 +1,45 @@
+'use strict';
 
-//投稿ajax処理
-console.log('postTweet');
-$(function () {
+(function ($) {
     const MAX_TWEET_LENGTH = 140;
 
-    let $btnPostTweet = $('.btnPostTweet');
-    $btnPostTweet.click(function () {
-        let tweet = $('.tweetInput').val();
-        //140文字以内でのみ投稿処理
-        if(tweet.length > MAX_TWEET_LENGTH || tweet.length == 0){
-            console.log(tweet);
-        }else{
-            //ajax db反映
-            $.ajax({
-                url: 'ajax/postTweet.php',
-                type: 'POST',
-                data: {
-                    tweet: tweet
-                }
-            }).done(function (data) {
-                console.log('ajax success');
-                console.log('data:\n', data);
-                //$('.debugArea').prepend(data);
+    $(document).on('click', '.btnPostTweet', function () {
+        const $button = $(this);
+        const $wrap = $button.closest('.tweetInputWrap');
+        const $input = $wrap.find('.tweetInput');
+        const tweet = ($input.val() || '').trim();
+        const replyTo = parseInt($wrap.attr('data-reply-to'), 10) || 0;
+        const length = Array.from(tweet).length;
 
-                //投稿後の処理
-                $('.tweetInput').val('');
-                $(data).prependTo('.tweetList').hide().fadeIn(1000);
-
-            }).fail(function (msg) {
-                console.log('Ajax Error:', msg);
-            });
+        if (length === 0) {
+            window.showToast('ツイート内容を入力してください。', 'error');
+            return;
         }
-    });
+        if (length > MAX_TWEET_LENGTH) {
+            window.showToast('ツイートは' + MAX_TWEET_LENGTH + '文字以内で入力してください。', 'error');
+            return;
+        }
 
-});
+        $button.prop('disabled', true);
+        $.ajax({
+            url: 'ajax/postTweet',
+            type: 'POST',
+            data: {
+                tweet: tweet,
+                reply_to: replyTo
+            }
+        }).done(function (response) {
+            if (!response.ok) {
+                window.showToast(response.message, 'error');
+                return;
+            }
+            $input.val('').trigger('input');
+            const $list = $('.tweetList').first();
+            $list.find('.emptyTweets').remove();
+            $(response.data.html).prependTo($list).hide().fadeIn(500);
+            window.showToast(response.message || 'ツイートしました。');
+        }).always(function () {
+            $button.prop('disabled', false);
+        });
+    });
+})(jQuery);

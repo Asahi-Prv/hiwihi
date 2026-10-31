@@ -1,30 +1,43 @@
-//ツイートをさらに表示　ボタンのjs処理
+'use strict';
 
-$(function () {
-    let $showMoreTweet = $('.showMoreTweet');
-    $showMoreTweet.click(function () {
-        let limit = $showMoreTweet.data('limit');
-        let offset = $showMoreTweet.data('offset');
-        let userID = $('.userBox').data('userid');
+(function ($) {
+    $(document).on('click', '.showMoreTweet', function () {
+        const $button = $(this);
+        const limit = parseInt($button.attr('data-limit'), 10) || 10;
+        let offset = parseInt($button.attr('data-offset'), 10) || 0;
+        const userID = parseInt($button.attr('data-user-id'), 10) || 0;
+        const filter = $button.attr('data-filter') || 'all';
+
+        $button.prop('disabled', true);
         $.ajax({
-            url: 'ajax/showMoreTweet.php',
+            url: 'ajax/showMoreTweet',
             type: 'POST',
             data: {
-                limit: limit , offset: offset, userID:userID
+                limit: limit,
+                offset: offset,
+                user_id: userID,
+                filter: filter
             }
-        }).done(function (data) {
-            let $hiddenInput = $(data).filter('#isRemainTweets');
-            let isRemainTweets = $hiddenInput.val() === "1";
-            if(isRemainTweets){
-                $showMoreTweet.data('offset',offset+limit);
-            }else{
-                $showMoreTweet.hide();
+        }).done(function (response) {
+            if (!response.ok) {
+                window.showToast(response.message, 'error');
+                return;
             }
-            $(data).appendTo('.tweetList').hide().fadeIn(1000);
-            $('#isRemainTweets').remove();
-        }).fail(function (msg) {
-            console.log('Ajax Error:', msg);
+
+            const data = response.data;
+            if (data.html) {
+                const $list = $('.tweetList').first();
+                $list.find('.emptyTweets').remove();
+                $list.append(data.html).hide().fadeIn(500);
+            }
+
+            offset = data.nextOffset;
+            $button.attr('data-offset', offset);
+            if (!data.hasMore) {
+                $button.hide();
+            }
+        }).always(function () {
+            $button.prop('disabled', false);
         });
     });
-
-});
+})(jQuery);

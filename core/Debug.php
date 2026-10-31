@@ -1,43 +1,85 @@
 <?php
 
-if (IS_LOGGING) {
-    error_reporting(E_ALL); //E_STRICTレベル以外のエラーを報告する
-    ini_set('display_errors', 'On');  //画面にエラーを表示させるか
+declare(strict_types=1);
 
-    //================================
-    // ログ設定
-    //================================
-    //ログを取るか
-    ini_set('log_errors', 'on');
-    //ログの出力ファイルを指定
-    ini_set('error_log', dirname(__FILE__).'/../log/'.date('Y-m-d').'.log');
-    //error_log(PHP_EOL);
-    error_log(PHP_EOL .'◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆デバッグログ出力開始◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆◆' . PHP_EOL .
-        $_SERVER['REQUEST_URI']. PHP_EOL);
-    error_log('');
+/**
+ * デバッグ / ログ出力。
+ *
+ * 本番（APP_DEBUG=false）では画面にエラーを表示しない。
+ */
+
+error_reporting(E_ALL);
+ini_set('display_errors', IS_DEBUG ? '1' : '0');
+ini_set('display_startup_errors', IS_DEBUG ? '1' : '0');
+ini_set('log_errors', '1');
+
+$hiwihiLogDir = HIWIHI_ROOT . '/log';
+if (!is_dir($hiwihiLogDir)) {
+    @mkdir($hiwihiLogDir, 0775, true);
+}
+if (is_dir($hiwihiLogDir) && is_writable($hiwihiLogDir)) {
+    ini_set('error_log', $hiwihiLogDir . '/' . date('Y-m-d') . '.log');
+}
+unset($hiwihiLogDir);
+
+/**
+ * パスワード・トークンなどの機密値をログに出さないための再帰的マスク。
+ */
+function debug_redact(mixed $value, int $depth = 0): mixed
+{
+    if ($depth > 8) {
+        return '[depth-limit]';
+    }
+    if (is_array($value)) {
+        $result = [];
+        foreach ($value as $key => $item) {
+            $keyString = is_string($key) ? strtolower($key) : (string) $key;
+            if (preg_match('/(pass|token|secret|authorization|cookie|csrf|session)/i', $keyString) === 1) {
+                $result[$key] = '[REDACTED]';
+                continue;
+            }
+            $result[$key] = debug_redact($item, $depth + 1);
+        }
+        return $result;
+    }
+    if (is_object($value)) {
+        return $value::class;
+    }
+    if (is_string($value)) {
+        // 文字列中に紛れたトークンも過度に長い場合は切り詰める
+        return strlen($value) > 2000 ? substr($value, 0, 2000) . '…' : $value;
+    }
+    return $value;
 }
 
-//ログ出力
-function dlog($str = '',$print=null)
+/**
+ * ログ出力。APP_LOG / APP_DEBUG が無効なら何もしない。
+ */
+function dlog(string $message = '', mixed $data = null): void
 {
-    if (!IS_DEBUG && !IS_LOGGING) {
+    if (!IS_LOGGING && !IS_DEBUG) {
         return;
     }
-    if (empty($str)) {
-        error_log('ログテキストが空です。');
-    } else {
-        if(empty($print)){
-            error_log($str);
-        }else{
-            error_log($str.' '.print_r($print,true));
-        }
+    if ($message === '' && $data === null) {
+        return;
     }
+
+    $line = $message;
+    if ($data !== null) {
+        $line .= ' ' . print_r(debug_redact($data), true);
+    }
+    error_log($line);
 }
 
-//var_dump
-function dump($arg)
+/**
+ * デバッグ用 var_dump。本番では出力しない。
+ */
+function dump(mixed $value): void
 {
-    if (IS_DEBUG) {
-        var_dump($arg);
+    if (!IS_DEBUG) {
+        return;
     }
+    echo '<pre class="debugDump">'
+        . htmlspecialchars(print_r(debug_redact($value), true), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+        . '</pre>';
 }

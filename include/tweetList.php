@@ -1,22 +1,27 @@
-    <?php
-    // ツイートリストを表示するモジュール
-    dlog('$tweetList',$tweetList);
-    $isRemainTweets = true; //まだ表示されてないツイートが残っているかどうかのフラグ
-    if (!empty($tweetList)) {
-        if(count($tweetList) <= $limit){
-            $isRemainTweets = false;
-        }
-        $numTweet = 0;
-        foreach ($tweetList as $tweetRecord) {
-            include( dirname(__FILE__).'/../include/tweet_box.php' );
-            $numTweet++;
-            if($numTweet>=$limit) break;
-        }
-    } else {
-        $isRemainTweets = false;
-        ?> <p>ツイートがありません！</p> <?php
+<?php
+
+declare(strict_types=1);
+
+// 部品ファイルの直接アクセスを拒否（.htaccess が無いサーバーでも成立させる）
+if (count(get_included_files()) === 1) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
+require_once __DIR__ . '/tweet_box.php';
+
+/**
+ * @param list<array<string,mixed>> $tweets
+ */
+function renderTweetList(array $tweets, int $viewerID, string $context = 'timeline'): string
+{
+    if ($tweets === []) {
+        return '<p class="emptyTweets">ツイートがありません！</p>';
     }
-    ?>
-    <?php if(basename($_SERVER['PHP_SELF'])==='showMoreTweet.php'): ?>
-        <input id="isRemainTweets" type="hidden" value="<?php echo $isRemainTweets ?>">
-    <?php endif;?>
+
+    $html = '';
+    foreach ($tweets as $tweet) {
+        $html .= renderTweet($tweet, $viewerID, $context);
+    }
+    return $html;
+}

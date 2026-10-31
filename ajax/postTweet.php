@@ -1,9 +1,37 @@
 <?php
-//ツイート投稿ajax
-require_once( dirname(__FILE__) . '/../include/importCore.php' );
-require_once( dirname(__FILE__) . '/../core/db/table/TweetTable.php' );
-dlog('ajax postTweet  $_POST:',$_POST);
 
-$idNewTweet = TweetTable::create($_POST['tweet'],Session::getLoginUserID());
-$tweetRecord =  TweetTable::getTweetWithUser($idNewTweet);
-include( dirname(__FILE__) . '/../include/tweet_box.php' );
+declare(strict_types=1);
+
+require_once __DIR__ . '/../include/ajaxBootstrap.php';
+require_once __DIR__ . '/../include/tweet_box.php';
+
+ajaxRequirePost();
+$viewerID = ajaxRequireLogin();
+ajaxRequireCsrf();
+
+$text = trim(postString('tweet'));
+$replyToID = getPOSTInt('reply_to');
+$validator = new Validator();
+$validator->validateTweet($text);
+
+if ($replyToID > 0 && !TweetTable::exists($replyToID)) {
+    $validator->add('tweet', '返信先のツイートが見つかりません。');
+}
+if ($validator->hasErrors()) {
+    jsonError($validator->firstError(), 422, ['errors' => $validator->errors()]);
+}
+
+$tweetID = TweetTable::create($text, $viewerID, $replyToID > 0 ? $replyToID : null);
+$tweet = TweetTable::findWithUser($tweetID, $viewerID);
+if ($tweet === null) {
+    jsonError('ツイートの投稿に失敗しました。', 500);
+}
+
+jsonResponse([
+    'ok' => true,
+    'message' => 'ツイートしました。',
+    'data' => [
+        'id' => $tweetID,
+        'html' => renderTweet($tweet, $viewerID, $replyToID > 0 ? 'reply' : 'timeline'),
+    ],
+]);

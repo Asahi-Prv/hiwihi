@@ -1,185 +1,185 @@
 <?php
 
-// TODO :DBアクセス必要な部分は子クラスに移行すべき
-// エラーメッセージ表示はValidatorの仕事ではない
+declare(strict_types=1);
 
-class Validator
+/**
+ * 入力値バリデーション。
+ *
+ * エラーメッセージはプレーン文字列で保持し、表示側で必ずエスケープする。
+ * DB の重複チェックは呼び出し側（ページ / サービス）で行う。
+ */
+final class Validator
 {
-    const ERRMSG_INVALID_EMAIL = 'メールアドレスの形式が正しくありません';
-    const ERRMSG_INVALID_USERID = 'ユーザーIDは半角英数字とアンダーバーのみ使用可能です';
-    const ERRMSG_INVALID_PASSWORD = 'パスワードは半角英数記号のみ使用可能です';
+    public const string ERRMSG_REQUIRED = '入力してください';
+    public const string ERRMSG_INVALID_EMAIL = 'メールアドレスの形式が正しくありません';
+    public const string ERRMSG_INVALID_USERID = 'ユーザーIDは3〜20文字の半角英数字とアンダーバーのみ使用可能です';
+    public const string ERRMSG_RESERVED_USERID = 'このユーザーIDは使用できません';
+    public const string ERRMSG_INVALID_PASSWORD = 'パスワードは8〜72文字の半角英数記号で入力してください';
+    public const string ERRMSG_PASSWORD_MISMATCH = 'パスワードが一致しません';
+    public const string ERRMSG_INVALID_NAME = 'ユーザー名は1〜50文字で入力してください';
+    public const string ERRMSG_INVALID_BIO = 'bioは160文字以内で入力してください';
+    public const string ERRMSG_INVALID_TWEET = 'ツイートは1〜140文字で入力してください';
+    public const string ERRMSG_INVALID_LOGIN_ID = 'ユーザーIDまたはメールアドレスを入力してください';
+    public const string ERRMSG_DUP_EMAIL = 'このメールアドレスはすでに登録されています';
+    public const string ERRMSG_DUP_CHARID = 'このユーザーIDはすでに使用されています';
 
-    const ERRMSG_TOOLONG_LENGTH = '文字以内で入力してください';
-    const ERRMSG_TOOSHORT_LENGTH = '文字以上で入力してください';
+    /** @var array<string,list<string>> */
+    private array $errors = [];
 
-    const ERRMSG_DUP_EMAIL = 'このメールアドレスはすでに登録されています。';
-    const ERRMSG_DUP_CHARID = 'このユーザーIDはすでに使用されています。';
-
-    const ERRMSG_DB = 'データーベース接続エラー';
-
-    const MAXL_USERID = 20;
-    const MINL_PASSWORD = 6;
-    const MAXL_PASSWORD = 20;
-
-    private $errorMessages = [];
-
-    /**
-     * @return array
-     */
-    public function getErrorMessages(): array
+    public function add(string $key, string $message): void
     {
-        return $this->errorMessages;
-    }
-
-    /**
-     * @param $key
-     * @return string
-     */
-    public function getErrorMessageByKey($key): string
-    {
-        return array_key_exists($key, $this->errorMessages) ? $this->errorMessages[$key] : '';
-    }
-
-    private function addErrorMessage($msg,$key) :void
-    {
-        if(array_key_exists($key, $this->errorMessages)){
-            $this->errorMessages[$key].='<br>'.$msg;
-        }else{
-            $this->errorMessages[$key] = $msg;
+        if (!isset($this->errors[$key])) {
+            $this->errors[$key] = [];
+        }
+        if (!in_array($message, $this->errors[$key], true)) {
+            $this->errors[$key][] = $message;
         }
     }
 
-    //エラーがなければtrueを返す
-    public function hasNoError():bool
+    public function validateCharId(string $charId): void
     {
-        return count($this->errorMessages) ==0;
-    }
-
-    /**
-     * 長さチェック
-     * @param $str
-     * @param $maxLength
-     * @param $key
-     * @return string
-     */
-    public function validLength($str,$key,$maxLength,$minLength=1) :string
-    {
-        if($minLength<=strlen($str) && strlen($str)<=$maxLength){
-            return '';
-        }else if(strlen($str)>$maxLength){
-            $this->addErrorMessage($maxLength.self::ERRMSG_TOOLONG_LENGTH,$key);
-            return self::ERRMSG_TOOLONG_LENGTH;
-        }else{
-            $this->addErrorMessage($minLength.self::ERRMSG_TOOSHORT_LENGTH,$key);
-            return self::ERRMSG_TOOSHORT_LENGTH;
+        $charId = trim($charId);
+        if ($charId === '') {
+            $this->add(KEY_CHARID, self::ERRMSG_REQUIRED);
+            return;
+        }
+        if (
+            preg_match('/\A[a-zA-Z0-9_]{' . CHAR_ID_MIN_LENGTH . ',' . CHAR_ID_MAX_LENGTH . '}\z/', $charId) !== 1
+        ) {
+            $this->add(KEY_CHARID, self::ERRMSG_INVALID_USERID);
+            return;
+        }
+        if (in_array(strtolower($charId), RESERVED_CHAR_IDS, true)) {
+            $this->add(KEY_CHARID, self::ERRMSG_RESERVED_USERID);
         }
     }
 
-    /**
-     * Email形式チェック
-     * @param $str
-     * @param $maxLength
-     * @param $key
-     * @return string
-     */
-    public function validEmail($str) :string
+    public function validatePassword(string $password): void
     {
-        $result = $this->validEmailFormat($str);
-        $result .= ','.$this->validEmailDup($str);
-        return $result;
-    }
-
-
-    //Email形式チェック
-    /**
-     * @param $str
-     * @return string
-     */
-    private function validEmailFormat($str) :string
-    {
-        if(preg_match('/^([a-z0-9\+_\-]+)(\.[a-z0-9\+_\-]+)*@([a-z0-9\-]+\.)+[a-z]{2,6}$/iD', $str)){
-            return '';
-        }else{
-            $this->addErrorMessage(self::ERRMSG_INVALID_EMAIL,KEY_EMAIL);
-            return self::ERRMSG_INVALID_EMAIL;
+        if ($password === '') {
+            $this->add(KEY_PASSWORD, self::ERRMSG_REQUIRED);
+            return;
+        }
+        $length = strlen($password);
+        if (
+            $length < PASSWORD_MIN_LENGTH
+            || $length > PASSWORD_MAX_LENGTH
+            || preg_match('/\A[!-~]+\z/', $password) !== 1
+        ) {
+            $this->add(KEY_PASSWORD, self::ERRMSG_INVALID_PASSWORD);
         }
     }
 
-    //todo 重複チェックはDB操作が必要で、現状UserTableクラスに依存しているので、別のクラスに移動するか、改良すべき
-    //Email重複チェック
-    /**
-     * @param $str
-     * @return string
-     */
-    private function validEmailDup($str) :string
+    public function validatePasswordConfirmation(string $password, string $confirmation): void
     {
-        require_once(dirname(__DIR__)."/../core/db/table/UserTable.php");
-        try {
-            if(UserTable::existEmail($str)){
-                $this->addErrorMessage(self::ERRMSG_DUP_EMAIL,KEY_EMAIL);
-                return self::ERRMSG_DUP_EMAIL;
-            }else{
-                return '';
+        if (!hash_equals($password, $confirmation)) {
+            $this->add('password_confirm', self::ERRMSG_PASSWORD_MISMATCH);
+        }
+    }
+
+    public function validateEmail(?string $email, bool $required = false): void
+    {
+        $email = $email === null ? '' : trim($email);
+        if ($email === '') {
+            if ($required) {
+                $this->add(KEY_EMAIL, self::ERRMSG_REQUIRED);
             }
-        } catch (Exception $exception) {
-            $this->addErrorMessage(self::ERRMSG_DB,KEY_EMAIL);
+            return;
+        }
+        if (
+            strlen($email) > EMAIL_MAX_LENGTH
+            || filter_var($email, FILTER_VALIDATE_EMAIL) === false
+            || !isValidUtf8($email)
+        ) {
+            $this->add(KEY_EMAIL, self::ERRMSG_INVALID_EMAIL);
         }
     }
 
+    public function validateName(string $name): void
+    {
+        $name = trim($name);
+        if ($name === '') {
+            $this->add(KEY_NAME, self::ERRMSG_REQUIRED);
+            return;
+        }
+        if (
+            !isValidUtf8($name)
+            || hasDisallowedControlChars($name)
+            || textLength($name) > NAME_MAX_LENGTH
+        ) {
+            $this->add(KEY_NAME, self::ERRMSG_INVALID_NAME);
+        }
+    }
 
-    //ユーザーIDチェック 半角英数or _ でなければエラー
+    public function validateBio(string $bio): void
+    {
+        if (!isValidUtf8($bio) || hasDisallowedControlChars($bio) || textLength($bio) > BIO_MAX_LENGTH) {
+            $this->add(KEY_BIO, self::ERRMSG_INVALID_BIO);
+        }
+    }
+
+    public function validateTweet(string $text): void
+    {
+        $text = trim($text);
+        if (
+            $text === ''
+            || !isValidUtf8($text)
+            || hasDisallowedControlChars($text)
+            || textLength($text) > TWEET_MAX_LENGTH
+        ) {
+            $this->add('tweet', self::ERRMSG_INVALID_TWEET);
+        }
+    }
+
+    public function validateLoginId(string $loginID): void
+    {
+        $loginID = trim($loginID);
+        if (
+            $loginID === ''
+            || !isValidUtf8($loginID)
+            || textLength($loginID) > 254
+            || hasDisallowedControlChars($loginID)
+        ) {
+            $this->add(KEY_LOGINID, self::ERRMSG_INVALID_LOGIN_ID);
+        }
+    }
+
+    public function hasErrors(?string $key = null): bool
+    {
+        if ($key === null) {
+            return $this->errors !== [];
+        }
+        return isset($this->errors[$key]) && $this->errors[$key] !== [];
+    }
+
     /**
-     * @param $str
-     * @return string
+     * @return array<string,list<string>>
      */
-    public function validUserID($str) :string
+    public function errors(): array
     {
-        $result = $this->validUserIDFormat($str);
-        $result .= ','.$this->validUserIDDup($str);
-        return $result;
+        return $this->errors;
     }
 
-    private function validUserIDFormat($str) :string
+    /**
+     * @return list<string>
+     */
+    public function errorsFor(string $key): array
     {
-        $this->validLength($str,KEY_CHARID,self::MAXL_USERID);
-        if(preg_match('/^[a-zA-Z0-9_]+$/', $str)){
-            return '';
-        }else{
-            $this->addErrorMessage(self::ERRMSG_INVALID_USERID,KEY_CHARID);
-            return self::ERRMSG_INVALID_USERID;
-        }
+        return $this->errors[$key] ?? [];
     }
 
-    private function validUserIDDup($str) :string
+    public function firstError(): string
     {
-        require_once(dirname(__FILE__)."/../core/db/table/UserTable.php");
-        try {
-            if(UserTable::existCharID($str)){
-                $this->addErrorMessage(self::ERRMSG_DUP_CHARID,KEY_CHARID);
-                return self::ERRMSG_DUP_CHARID;
-            }else{
-                return '';
+        foreach ($this->errors as $messages) {
+            if ($messages !== []) {
+                return $messages[0];
             }
-        } catch (Exception $exception) {
-            $this->addErrorMessage(self::ERRMSG_DB,KEY_CHARID);
         }
+        return '';
     }
 
-    //パスワードチェック 半角英数記号でなければエラー
-    /**
-     * @param $str
-     * @return string
-     */
-    public function validPasswordFormat($str) :string
+    public function firstErrorFor(string $key): string
     {
-        $this->validLength($str,KEY_PASSWORD, self::MAXL_PASSWORD, self::MINL_PASSWORD);
-        if(preg_match('/^[!-~]+$/', $str)){
-            return '';
-        }else{
-            $this->addErrorMessage(self::ERRMSG_INVALID_PASSWORD,KEY_PASSWORD);
-            return self::ERRMSG_INVALID_PASSWORD;
-        }
+        return $this->errors[$key][0] ?? '';
     }
-
-
 }

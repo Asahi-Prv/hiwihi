@@ -1,72 +1,95 @@
 <?php
-    require_once("core/db/table/UserTable.php");
-    require_once("core/db/table/TweetTable.php");
-    global $userID;
-    if(!isset($userID)){
-        $userID = (int)Session::getLoginUserID();
-    }
-    $userRecord = UserTable::getUser($userID);
-    //ユーザー情報が取得できない場合は強制ログアウト
-    if(!$userRecord){
-        //todo:flushでエラー表示するといいね。
-        header('location:logout.php'); die();
-    }
-    $name = sanitize($userRecord[KEY_NAME]);
-    $charID = sanitize($userRecord[KEY_CHARID]);
-    $bio = sanitize($userRecord[KEY_BIO]);
-    $iconUrl = sanitize($userRecord[KEY_ICON]);
 
-    if(empty($iconUrl)){
-        $iconUrl = 'img/avatar_default_150x.png';
-    }else{
-        $iconUrl = 'uploads/'.$iconUrl;
-    }
-    $numTweet = (int)TweetTable::getNumTweetOfUser($userID);
-?>
-<div class="userBox" data-userid="<?php echo $userID ?>">
-    <div class="userIcon">
-        <img class="avatar sq200px" src="<?php echo $iconUrl; ?>" alt="アバター画像">
-        <div class="avatarEditor hiddenEditor">
-            <div class="guide"><div class="guide-text">プロフィール画像を変更<br>（クリックorドラッグ&ドロップ）</div></div>
+declare(strict_types=1);
 
-            <form class="avatarForm">
-                <input class="avatarInput" name="img" type="file" accept="image/*"><br>
-            </form>
+// 部品ファイルの直接アクセスを拒否（.htaccess が無いサーバーでも成立させる）
+if (count(get_included_files()) === 1) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 
+/**
+ * プロフィールボックス。
+ *
+ * @param array<string,mixed> $user
+ */
+function renderUserBox(array $user, int $viewerID): string
+{
+    $userID = (int) ($user['id'] ?? 0);
+    $isSelf = $userID === $viewerID;
+    $name = UserTable::displayName($user);
+    $charID = UserTable::charId($user);
+    $bio = isset($user['bio']) && is_string($user['bio']) ? $user['bio'] : '';
+    $iconUrl = UserTable::iconUrl($user, true);
+    $numTweet = TweetTable::countByUser($userID);
+    $numFollowers = FollowTable::countFollowers($userID);
+    $numFollowing = FollowTable::countFollowing($userID);
+    $isFollowing = !$isSelf && $viewerID > 0 && FollowTable::isFollowing($viewerID, $userID);
+
+    ob_start();
+    ?>
+    <div class="userBox" data-userid="<?php echo $userID; ?>">
+        <div class="userIcon">
+            <img class="avatar sq200px" src="<?php echo e($iconUrl); ?>" alt="<?php echo e($name); ?>のアバター">
+            <?php if ($isSelf): ?>
+                <div class="avatarEditor hiddenEditor">
+                    <div class="guide">
+                        <div class="guide-text">プロフィール画像を変更<br>（クリックorドラッグ&amp;ドロップ）</div>
+                    </div>
+                    <form class="avatarForm" enctype="multipart/form-data">
+                        <?php echo Csrf::field(); ?>
+                        <input class="avatarInput" name="img" type="file" accept="image/jpeg,image/png,image/gif,image/webp"><br>
+                    </form>
+                </div>
+            <?php endif; ?>
         </div>
-    </div>
-    <div class="userName"><span class="editableText"><?php echo $name; ?></span>
-        <input class="hiddenEditor" type="text" placeholder="ユーザー名を入力" value="<?php echo $name; ?>"></div>
-    <div class="userId"><span class="editableText preAtSign"><?php echo $charID ?></span>
-<!--        <input class="hiddenEditor preAtSign" type="text" placeholder="IDを入力" value="--><?php //echo $charID; ?><!--">-->
-    </div>
-    <div class="userBio"><span class="editableText"><?php echo $bio ?></span><textarea class="hiddenEditor" placeholder="bioを入力（最大140文字まで）" rows="8" maxlength="140"><?php echo $bio; ?></textarea></div>
-<!--    <div class="userResidence"><i class="fas fa-map-marker-alt"></i>(居住地未設定)</div>-->
-<!--    <div class="userSite"><i class="fas fa-link"></i>(notset.site)</div>-->
-    <div class="userStatsWrap">
-        <div class="statsBlock">
-            <div class="statsHead">ついーと</div>
-            <div class="statsValue"><?php echo $numTweet; ?></div>
+
+        <div class="userName">
+            <span class="editableText"><?php echo e($name); ?></span>
+            <?php if ($isSelf): ?>
+                <input class="hiddenEditor" type="text" maxlength="<?php echo NAME_MAX_LENGTH; ?>"
+                       placeholder="ユーザー名を入力" value="<?php echo e($name); ?>">
+            <?php endif; ?>
         </div>
-<!--    未実装のため非表示　-->
-<!--        <div class="statsBlock">-->
-<!--            <div class="statsHead">ふぉろう</div>-->
-<!--            <div class="statsValue">12345</div>-->
-<!--        </div>-->
-<!--        <div class="statsBlock">-->
-<!--            <div class="statsHead">ふぉろわ</div>-->
-<!--            <div class="statsValue">12345</div>-->
-<!--        </div>-->
-<!--        <div class="statsBlock">-->
-<!--            <div class="statsHead">ふぁぼり</div>-->
-<!--            <div class="statsValue">12345</div>-->
-<!--        </div>-->
+        <div class="userId"><span class="editableText preAtSign"><?php echo e($charID); ?></span></div>
+        <div class="userBio">
+            <span class="editableText"><?php echo e($bio); ?></span>
+            <?php if ($isSelf): ?>
+                <textarea class="hiddenEditor" placeholder="bioを入力（最大<?php echo BIO_MAX_LENGTH; ?>文字まで）"
+                          rows="8" maxlength="<?php echo BIO_MAX_LENGTH; ?>"><?php echo e($bio); ?></textarea>
+            <?php endif; ?>
+        </div>
 
+        <?php if (!$isSelf && $viewerID > 0): ?>
+            <button type="button"
+                    class="btn-rr js-follow <?php echo $isFollowing ? 'btnColor-bgWhite' : 'btnColor-bghiwihi'; ?>"
+                    data-user-id="<?php echo $userID; ?>"
+                    aria-pressed="<?php echo $isFollowing ? 'true' : 'false'; ?>">
+                <?php echo $isFollowing ? 'フォロー中' : 'フォローする'; ?>
+            </button>
+        <?php endif; ?>
+
+        <div class="userStatsWrap">
+            <div class="statsBlock">
+                <div class="statsHead">ついーと</div>
+                <div class="statsValue js-tweet-count"><?php echo $numTweet; ?></div>
+            </div>
+            <div class="statsBlock">
+                <div class="statsHead">ふぉろう</div>
+                <div class="statsValue js-following-count"><?php echo $numFollowing; ?></div>
+            </div>
+            <div class="statsBlock">
+                <div class="statsHead">ふぉろわ</div>
+                <div class="statsValue js-follower-count"><?php echo $numFollowers; ?></div>
+            </div>
+        </div>
+
+        <?php if ($isSelf): ?>
+            <div class="btn-rr btnColor-bgWhite js-editProfile">プロフィールを編集</div>
+            <div class="btn-rr btnColor-bgWhite js-cancelEditProfile">キャンセル</div>
+            <p class="profileSettingsLink"><a href="settings">パスワード変更・設定</a></p>
+        <?php endif; ?>
     </div>
-    <?php if($userID === Session::getLoginUserID()): ?>
-        <div class="btn-rr btnColor-bgWhite js-editProfile">プロフィールを編集</div>
-        <div class="btn-rr btnColor-bgWhite js-cancelEditProfile">キャンセル</div>
-    <?php endif; ?>
-</div>
-
-<script src="js/editProfile.js"></script>
+    <?php
+    return (string) ob_get_clean();
+}

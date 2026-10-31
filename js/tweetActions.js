@@ -1,109 +1,116 @@
-//ツイート編集・削除
-$(function () {
-    console.log('tweetAction');
+'use strict';
 
-    let $tweetBox;
-    let $editor;
-    let $tweetText;
-    let $tweetContent;
-    let $tweetEditorTextArea;
-    let initText ='';
-    addEvents();
+(function ($) {
+    let $activeEditor = null;
 
-    function addEvents(){
-        //「…」クリック時に、サブアクションメニューを開く
-        $(document).on('click','.js-openSub',function(){
-            console.log('openSub');
-            if($tweetBox){
+    function closeEditor($box) {
+        if (!$box || $box.length === 0) {
+            return;
+        }
+        $box.find('.tweetEditor').hide();
+        $box.find('.tweetText').show();
+        $box.find('.tweetContent').css('width', '');
+    }
+
+    $(document).on('click', '.js-openSub', function (event) {
+        event.stopPropagation();
+        const $button = $(this);
+        const $menu = $button.next('.subTweetAction');
+        $('.subTweetAction').not($menu).hide();
+        $menu.toggle();
+    });
+
+    $(document).on('click', function (event) {
+        if (!$(event.target).closest('.js-openSub').length) {
+            $('.subTweetAction').hide();
+        }
+    });
+
+    $(document).on('click', '.js-delete', function () {
+        const $box = $(this).closest('.tweetBox');
+        const id = parseInt($box.attr('data-id'), 10) || 0;
+        if (id <= 0 || $box.data('deleting') || !window.confirm('このツイートを削除しますか？')) {
+            return;
+        }
+        $box.data('deleting', true);
+
+        $.ajax({
+            url: 'ajax/deleteTweet',
+            type: 'POST',
+            data: { id: id }
+        }).done(function (response) {
+            if (!response.ok) {
+                window.showToast(response.message, 'error');
                 return;
             }
-            $('.subTweetAction').hide();
-            $(this).next('.subTweetAction').show();
+            $('.tweetBox[data-id="' + id + '"]').fadeOut(300, function () {
+                $(this).remove();
+            });
+            window.showToast(response.message || '削除しました。');
+        }).always(function () {
+            $box.data('deleting', false);
         });
-        //「…」以外をクリック時に、サブアクションメニューを閉じる
-        $(document).click(function(event){
-            if(!$(event.target).closest('.js-openSub').length) {
-                //console.log('外側がクリックされました。');
-                $('.subTweetAction').hide();
-            }else{
-                //console.log('内側がクリックされました。');
+    });
+
+    $(document).on('click', '.js-edit', function () {
+        const $box = $(this).closest('.tweetBox');
+        if ($activeEditor && $activeEditor.get(0) !== $box.get(0)) {
+            closeEditor($activeEditor);
+        }
+        $activeEditor = $box;
+        const $textarea = $box.find('.tweetEditorTextarea');
+        $textarea.data('originalText', $textarea.val());
+        $box.find('.tweetEditor').show();
+        $box.find('.tweetText').hide();
+        $box.find('.tweetContent').css('width', '100%');
+        $('.subTweetAction').hide();
+        $textarea.trigger('focus');
+    });
+
+    $(document).on('click', '.js-tweetEditComplete', function () {
+        const $box = $(this).closest('.tweetBox');
+        const id = parseInt($box.attr('data-id'), 10) || 0;
+        const $textarea = $box.find('.tweetEditorTextarea');
+        const text = ($textarea.val() || '').trim();
+        const length = Array.from(text).length;
+
+        if (length === 0 || length > 140) {
+            window.showToast('ツイートは1〜140文字で入力してください。', 'error');
+            return;
+        }
+
+        if ($(this).data('saving')) {
+            return;
+        }
+        const $button = $(this).data('saving', true);
+        $.ajax({
+            url: 'ajax/editTweet',
+            type: 'POST',
+            data: { id: id, text: text }
+        }).done(function (response) {
+            if (!response.ok) {
+                window.showToast(response.message, 'error');
+                return;
             }
-        });
-
-        //削除ボタン押した時の処理 ajaxでツイート削除
-        $(document).on('click','.js-delete',function(){
-            let $tweetBox = $(this).closest('.tweetBox');
-            $tweetBox.fadeOut();
-            let id = $tweetBox.data('id');
-            $.ajax({
-                url: 'ajax/deleteTweet.php',
-                type: 'POST',
-                data: { id: id }
-            }).done(function (data) {
-                console.log('ajax delete success');
-                console.log(data);
-            }).fail(function (msg) {
-                 console.log('Ajax Error:', msg);
+            $('.tweetBox[data-id="' + id + '"]').each(function () {
+                const $target = $(this);
+                $target.find('.tweetText').text(response.data.text);
+                $target.find('.tweetEditorTextarea').val(response.data.text);
             });
+            closeEditor($box);
+            $activeEditor = null;
+            window.showToast(response.message || '編集しました。');
+        }).always(function () {
+            $button.data('saving', false);
+            $button.prop('disabled', false);
         });
+    });
 
-        //編集モードを開く
-        $(document).on('click','.js-edit',function(){
-            $tweetBox = $(this).closest('.tweetBox');
-            $editor =$tweetBox.find('.tweetEditor');
-            $tweetText =$tweetBox.find('.tweetText');
-            $tweetContent =$tweetBox.find('.tweetContent');
-            $tweetEditorTextArea = $tweetBox.find('.tweetEditorTextarea');
-            initText = $tweetEditorTextArea.val();
-
-            $editor.show();
-            $tweetText.hide();
-            $tweetContent.css('width','100%');
-
-        });
-
-        //編集完了
-        $(document).on('click','.js-tweetEditComplete',function(){
-            let id = $tweetBox.data('id');
-            let editedText = $tweetEditorTextArea.val();
-            initText = editedText;
-            $tweetText.html(editedText.replace(/\r?\n/g, '<br>'));
-            $.ajax({
-                url: 'ajax/editTweet.php',
-                type: 'POST',
-                data: { id: id, text: editedText }
-            }).done(function (data) {
-                console.log('ajax edit success');
-                console.log(data);
-            }).fail(function (msg) {
-                // console.log('Ajax Error:', msg);
-            });
-
-            initEditorState();
-        });
-
-        //編集キャンセル
-        $(document).on('click','.js-tweetEditCancel',function(){
-            $tweetBox.find('.tweetEditorText').val(initText);
-            initEditorState();
-        });
-    }
-
-    //エディタ初期化
-    function initEditorState() {
-        $editor.hide();
-        $tweetText.show();
-        $tweetContent.css('width','');
-        $tweetEditorTextArea.val(initText);
-        initText = '';
-        $tweetBox = null;
-        $editor = null;
-        $tweetText = null;
-        $tweetContent = null;
-    }
-
-
-
-
-
-});
+    $(document).on('click', '.js-tweetEditCancel', function () {
+        const $box = $(this).closest('.tweetBox');
+        const $textarea = $box.find('.tweetEditorTextarea');
+        $textarea.val($textarea.data('originalText') || '');
+        closeEditor($box);
+        $activeEditor = null;
+    });
+})(jQuery);

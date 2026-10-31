@@ -1,16 +1,19 @@
 <?php
-//ゲストログイン処理　ID 1～3 はゲストとして登録しておく
-if( !isset($_GET['g']) ){
-    header('Location:index.php');
-    die();
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/include/importCore.php';
+
+if (!isPost()) {
+    redirect('index.php');
 }
 
-$guestID = (int)$_GET['g'];
-if($guestID<=0 || $guestID>=4){
-    header('Location:index.php');
-    die();
+Csrf::requireValid();
+$guestID = getPOSTInt('g');
+if ($guestID < 1 || $guestID > 3 || !Auth::loginAsGuest($guestID)) {
+    Session::flash('error', 'ゲストログインに失敗しました。');
+    redirect('index.php');
 }
 
-require_once (dirname(__FILE__).'/core/Session.php');
-Session::setLoginUserID($guestID);
-header('Location:timeline.php');
+Session::flash('success', 'ゲストユーザーとしてログインしました。');
+redirect('timeline.php');

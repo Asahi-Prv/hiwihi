@@ -1,10 +1,29 @@
 <?php
-    //プロフィール編集処理ajax
-    require_once( dirname(__FILE__) . '/../include/importCore.php' );
-    require_once( dirname(__FILE__) . '/../core/db/table/UserTable.php' );
-    dlog('ajax profileEdit  $_POST:',$_POST);
-    UserTable::updateUser([
-            'name'=>$_POST['userName'],
-            'bio'=>$_POST['userBio'] ],
-            Session::getLoginUserID()
-    );
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../include/ajaxBootstrap.php';
+
+ajaxRequirePost();
+$viewerID = ajaxRequireLogin();
+ajaxRequireCsrf();
+
+$name = trim(postString('userName'));
+$bio = trim(postString('userBio'));
+
+$validator = new Validator();
+$validator->validateName($name);
+$validator->validateBio($bio);
+
+if ($validator->hasErrors()) {
+    jsonError($validator->firstError(), 422, ['errors' => $validator->errors()]);
+}
+
+UserTable::updateProfile($viewerID, $name, $bio);
+Auth::refresh();
+
+jsonResponse([
+    'ok' => true,
+    'message' => 'プロフィールを更新しました。',
+    'data' => ['name' => $name, 'bio' => $bio],
+]);

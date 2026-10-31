@@ -1,0 +1,40 @@
+# ディレクトリ一覧・機密ファイルへの直接アクセスを禁止
+Options -Indexes
+
+# サーバー技術の隠匿（mod_php 環境で X-Powered-By を出さない）
+<IfModule mod_php.c>
+    php_flag expose_php Off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag expose_php Off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag expose_php Off
+</IfModule>
+
+<FilesMatch "(^\.|\.env$|\.sql$|\.md$|\.log$|composer\.(json|lock)$)">
+    Require all denied
+</FilesMatch>
+
+# Apache 2.2 互換
+<IfModule mod_access_compat.c>
+    <FilesMatch "(^\.|\.env$|\.sql$|\.md$|\.log$|composer\.(json|lock)$)">
+        Order allow,deny
+        Deny from all
+    </FilesMatch>
+</IfModule>
+
+# ------------------------------------------------------------
+# Cool URIs don't change（拡張子なし URL）
+#   /login        → /login.php（login.php が存在する場合のみ内部解決）
+#   /ajax/postTweet → /ajax/postTweet.php
+# 既存の .php 付き URL もそのまま有効（= URL は変えない）。
+# サブディレクトリ設置では ErrorDocument を設置パスに合わせて調整してください。
+# ------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+)$ $1.php [L]
+</IfModule>
