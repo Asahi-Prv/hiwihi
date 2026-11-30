@@ -1,149 +1,151 @@
-# ﾋｩｨｯﾋﾋｰ （hiwihi）
+# ﾋｳｨｯﾋﾋｰ（hiwihi）
 
-## Overview - 概要
+ PHP 8.5 + MariaDB で動く、練習用のミニ SNS です。
+「Twitter のパチモノ」を合言葉に、投稿・リプライ・ふぁぼ・リツイート・フォローといった基本動作を、フレームワークを使わず PHP と JavaScript だけで実装しています。
 
-ﾋｳｨｯﾋﾋｰ(hiwihi) は、とある駆け出しエンジニアが練習のために作った twitter もどきの Web サービスです。
+- 本番 URL: <https://ce-ya.net/app/hiwihi>
+- ソースコード: <https://github.com/ceya01/hiwihi>
+- 制作後記: <https://ce-ya.net/hiwihi-postscript>
+- ライセンス: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja)
 
-### 公開URL
-https://ce-ya.net/app/hiwihi
+## 目次
 
-## Screenshot
+- [主な機能](#主な機能)
+- [必要環境](#必要環境)
+- [クイックスタート](#クイックスタート)
+- [設定](#設定)
+- [ディレクトリ構成](#ディレクトリ構成)
+- [URL 設計](#url-設計)
+- [セキュリティ](#セキュリティ)
+- [ドキュメント](#ドキュメント)
+- [ライセンス](#ライセンス)
 
-![トップページ](https://i.imgur.com/hhz71k0.png)
-![タイムライン](https://i.imgur.com/MUlMc6C.png)
+## 主な機能
 
-## Description - 詳細
+| 分類 | 機能 |
+|---|---|
+| アカウント | 新規登録（メールアドレスは任意）、ログイン / ログアウト、ゲストログイン |
+| ツイート | 投稿・編集・削除、140 文字制限、リプライ（返信） |
+| プロフィール | ユーザー名・bio・アイコン画像のアップロード |
+| タイムライン | 全体 / フォロー中 / ユーザー別、10 件ずつのもっと見る（AJAX） |
+| 交流 | リプライ、ふぁぼ、リツイート、フォロー / フォロワー一覧 |
+| プロフィール | ユーザー名・bio・アイコンの編集、ユーザーページ |
+| パスワード | ログイン中の変更、リマインダー（30 分有効の 1 回限りトークン） |
+| ゲスト | `guest01` 〜 `guest03` で登録なしに試用（初期パスワード `hiwihi-guest`） |
 
-PHP + MySQL + JavaScript + CSS + HTML の練習用に作った Twitter のパチモノです。
+## 必要環境
 
-2026 年に PHP 8.5 向けのリファクタリング、セキュリティ修正、未実装機能の追加を行いました。
+- PHP 8.3 以上（開発・検証は 8.5.12）
+- MySQL 5.7 以上 / MariaDB 10.2 以上
+- mbstring 推奨（無くても動作）
+- GD / exif 不要（アップロード検証は `getimagesize()` を使用）
+- データベース文字コード: `utf8mb4`
 
-* PHP 8.3 以上（8.5 推奨）
-* MySQL 5.7+ / MariaDB 10.2+
-* mbstring は推奨（無くても動作します）
-* GD / exif は不要（アップロード検証は `getimagesize()` を使用）
-
-## Feature - 機能
-
-* ユーザー登録（メールアドレスは任意。登録するとパスワード再設定が可能）
-* ログイン / ログアウト
-* ツイート投稿・編集・削除
-* 全体タイムライン（10件ずつ、リツイートも表示）
-* フォロー中タイムライン
-* プロフィール編集（ユーザー名、bio、アイコン）
-* ユーザーページ（そのユーザーのツイートとリツイートを表示）
-* ツイート詳細ページ
-* リプライ（返信）
-* フォロー / フォロワー
-* ふぁぼ（お気に入り）
-* リツイート
-* パスワードリマインダー（トークン方式 / 30分有効）
-* ログイン中のパスワード変更
-* ゲストログイン（ユーザー登録なしで試せる）
-
-## Setup - セットアップ
-
-### 1. 依存関係
-
-PHP 8.3 以上と MySQL / MariaDB を用意してください。
-
-### 2. DB
-
-新規インストールの場合:
-
-1. phpMyAdmin などで `hiwihi` データベースを作成
-2. `dbExport_hiwihi.sql` をインポート
-
-既存の DB をアップデートする場合:
-
-1. **必ずバックアップを取得**
-2. `migrations/2026_10_24_add_features.sql` を **1 回だけ** インポート
-   （同じマイグレーションを再実行すると、既存のインデックスと重複してエラーになります）
-
-### 3. 設定
+## クイックスタート
 
 ```sh
+# 1. 設定ファイル
 cp .env.example .env
-```
+# .env の DB_* を環境に合わせて編集
 
-`.env` を編集して DB のユーザー名・パスワードを合わせてください。
+# 2. データベース（新規）
+mysql -u root -p -e "CREATE DATABASE hiwihi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+mysql -u root -p hiwihi < dbExport_hiwihi.sql
 
-```
-DB_HOST=127.0.0.1
-DB_NAME=hiwihi
-DB_USERNAME=root
-DB_PASSWORD=
-```
-
-本番では root ではなく、`migrations/2026_10_30_create_app_user.sql` で作成する最小権限ユーザー（SELECT / INSERT / UPDATE / DELETE のみ）を使用してください。
-
-`config.php` は環境変数が無い場合のデフォルト値を持っています。
-本番環境では `APP_DEBUG=false`、`APP_URL` を実際の URL に設定してください。
-
-### 3.5 開発サーバーの起動（拡張子なし URL）
-
-```sh
+# 3. 開発サーバー（拡張子なし URL 対応）
 php -S 127.0.0.1:8080 -t . router.php
 ```
 
-`router.php` は拡張子なし URL（`/login` `/timeline` など）を対応する `.php` に解決し、
-機密ファイルへの直接アクセスを拒否します。既存の `.php` 付き URL も引き続き有効です。
+<http://127.0.0.1:8080/> を開いてください。
 
-### 4. 書き込み権限
+### 既存 DB の更新
 
-以下のディレクトリを Web サーバーから書き込み可能にしてください（自動作成も試みます）。
+1. **必ずバックアップを取得**する
+2. `dbExport_hiwihi.sql` のスキーマと差分を確認する
+3. 必要な SQL を `dbExport_hiwihi.sql` から抜き出して **1 回だけ** 実行する（再実行するとインデックス重複で失敗）
 
-* `uploads/` … プロフィール画像
-* `session/` … セッション
-* `log/` … エラーログ・開発用メールログ
-* `data/` … レートリミッターのカウンタ（総当たり対策）
+過去のマイグレーションは `dbExport_hiwihi.sql` に取り込み済みのため、新規環境では個別実行不要です。DB ユーザーを最小権限にする場合は `dbExport_hiwihi.sql` ではなく migrations/2026_10_30_create_app_user.sql を参照してください。
 
-`uploads/` には PHP の実行を禁止する `.htaccess` を置いています。Apache 以外（Nginx 等）では、アップロードディレクトリで PHP を実行しない設定を必ず行ってください。
-同じく Nginx など `.htaccess` を読まない環境では、`log/`、`session/`、`data/`、`migrations/`、`core/`、`include/`、`util/`、`config.php`、`router.php`、`.env`、`*.sql`、`*.md` への直接アクセスも必ず拒否してください。
+### 書き込み権限
 
-### 5. メール
+Web サーバー（または PHP プロセス）から次を書き込み可能にしてください。無い場合は自動作成を試みます。
 
-パスワードリセットメールの送信方法を `MAIL_DRIVER` で選べます。
+| ディレクトリ | 用途 |
+|---|---|
+| `uploads/` | プロフィール画像 |
+| `session/` | セッションファイル |
+| `log/` | エラーログ・開発用メールログ |
+| `data/` | レートリミッターのカウンタ |
 
-* `mail` … PHP の `mail()`
-* `log` … `log/mail.log` に本文を出力（開発用）
+## 設定
 
-開発時は `MAIL_DRIVER=log` にすると、リセット URL をログから確認できます。
-本番では `mail` と `MAIL_FROM` を設定してください。
+設定は `config.php` の既定値を `.env` または OS の環境変数で上書きします。
+主なキーは次のとおりです。全キーと説明は [docs/SETUP.md](docs/SETUP.md) を参照してください。
 
-### 6. デバッグ
+| キー | 既定値 | 説明 |
+|---|---|---|
+| `APP_NAME` | `ﾋｳｨｯﾋﾋｰ` | 画面に出すサービス名 |
+| `APP_DEBUG` | `false` | エラーを画面に出す。本番は必ず `false` |
+| `APP_URL` | 空 | メール内リンクの絶対 URL（末尾スラッシュなし） |
+| `DB_HOST` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD` | ローカル開発向け | DB 接続情報 |
+| `MAIL_DRIVER` | `log`（デバッグ時） / `mail` | `log` は `log/mail.log` に出力 |
+| `ALLOW_DEBUG_LOGIN` | `false` | `debugLogin.php` を許可（localhost 限定） |
+| `GA_MEASUREMENT_ID` | 空 | GA4 測定 ID。空ならタグを出さない |
 
-`APP_DEBUG=true` にすると画面にエラーを表示し、フッターにデバッグツールが出ます。
-デバッグツールは **ローカルアクセス時のみ** 表示されます。
+## ディレクトリ構成
 
-`ALLOW_DEBUG_LOGIN=true` を併せて設定した場合だけ、`debugLogin.php` によるユーザー切り替えが使えます。
-本番では必ず `false` にしてください。
+```text
+SNS/
+├── index.php / timeline.php / tweet.php / user.php / about.php   # 公開ページ
+├── login.php / signup.php / logout.php / settings.php / pass_reminder.php / reset_password.php
+├── config.php                 # 設定と .env ローダー
+├── router.php                 # PHP ビルトインサーバー用ルーター
+├── 404.php                    # 404 / 419 ページ
+├── ajax/                      # JSON API エンドポイント
+├── core/                      # 認証・DB・CSRF・レート制限などの基盤
+├── include/                   # ヘッダー・フッター・共通部品
+├── util/                      # Mailer / PDOWrapper / Validator
+├── css/ js/ img/               # フロントエンド資産
+├── data/ log/ session/ uploads/ # 実行時データ（Git 管理外）
+├── migrations/                # 追加 SQL（任意）
+├── dbExport_hiwihi.sql         # 完全スキーマ + 初期データ
+└── docs/                      # 開発ドキュメント
+```
 
-## Security - セキュリティ
+## URL 設計
 
-今回の刷新で以下を修正しています。
+「Cool URIs dont change」に倣い、拡張子なし URL を第一等としています。
+`.htaccess`（Apache）または `router.php`（PHP ビルトインサーバー）が `/login` を `/login.php` に内部解決します。旧 `.php` URL も引き続き 200 で応答します。
 
-* SQL インジェクション（LIMIT / OFFSET、識別子の検証、プリペアドステートメント徹底）
-* XSS（すべての出力をエスケープ、JS の `.html()` を廃止）
-* CSRF（全更新系フォーム / AJAX にトークン検証）
-* 認可漏れ（ツイート編集・削除、画像アップロード、フォロー等）
-* セッション固定（ログイン時のみ ID 再生成、HttpOnly / SameSite / Secure）
-* アップロード（MIME・拡張子・サイズ検証、ランダムファイル名、PHP 実行禁止）
-* パスワード（bcrypt、旧 MD5 はログイン成功時に自動移行）
-* ログイン試行回数制限、パスワードリセットのトークン化
-* 総当たり対策の永続化（Cookie を捨てても効くアカウント / IP 単位のレートリミッター、登録スパム対策）
-* 部品ファイル（config.php・include 配下等）への直接アクセス拒否（どの Web サーバーでも成立）
-* URL からの拡張子隠蔽（Cool URIs don't change / `X-Powered-By` の送出停止）
-* デバッグログインの本番無効化・localhost 制限
-* エラー詳細の本番非表示
+```text
+/                 /about            /login
+/signup           /timeline         /tweet?id=1
+/user?u=guest02   /settings         /ajax/postTweet
+```
 
-## Note - 注意
+## セキュリティ
 
-* ゲストユーザーの初期パスワードは `hiwihi-guest` です。本番では変更してください。
-* このアプリは練習用です。本格運用する場合は、メール到達性、監査ログ、IP 単位のレート制限、DB のバックアップ運用などを追加してください。
+- 全 SQL はプリペアドステートメント。`LIMIT` / `OFFSET` は整数化
+- 全出力を `e()`（`htmlspecialchars` / ENT_QUOTES）でエスケープ
+- 更新系フォーム / AJAX は CSRF トークン必須（不一致は 419）
+- bcrypt パスワード、ログイン時のセッション ID 再生成
+- 画像は MIME・拡張子・サイズ・解像度を検証し、ランダム名で保存。`uploads/` の PHP 実行を禁止
+- アカウント単位 / IP 単位のファイルベースレートリミッター
+- `core/` `include/` `util/` `data/` `log/` `session/` `config.php` などへの直接アクセスを 403
+- 2026-10-30 の検査報告書: [SECURITY_REPORT_2026-10-30.md](SECURITY_REPORT_2026-10-30.md)
 
-## License
+## ドキュメント
 
-These codes are licensed under CC0.
+| ドキュメント | 内容 |
+|---|---|
+| [docs/README.md](docs/README.md) | ドキュメント一覧と読み方 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | リクエスト処理・レイヤー・主要クラス |
+| [docs/DATABASE.md](docs/DATABASE.md) | テーブル定義・インデックス・ER 図 |
+| [docs/AJAX_API.md](docs/AJAX_API.md) | AJAX エンドポイント仕様 |
+| [docs/SETUP.md](docs/SETUP.md) | 環境変数・開発手順・トラブルシュート |
+| [docs/SECURITY.md](docs/SECURITY.md) | セキュリティ方針とチェックリスト |
+| [SECURITY_REPORT_2026-10-30.md](SECURITY_REPORT_2026-10-30.md) | 脆弱性検査報告書（2026-10-30） |
 
-[![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png "CC0")](http://creativecommons.org/publicdomain/zero/1.0/deed.ja)
+## ライセンス
+
+CC0 1.0（パブリックドメイン）。
